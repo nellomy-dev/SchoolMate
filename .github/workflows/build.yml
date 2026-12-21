@@ -1,0 +1,41 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project from SchoolMate.zip
+        run: |
+          if [ -f SchoolMate.zip ]; then
+            mkdir /tmp/x
+            unzip -q SchoolMate.zip -d /tmp/x
+            rm -rf /tmp/x/SchoolMate/.github
+            cp -a /tmp/x/SchoolMate/. .
+            rm SchoolMate.zip
+            git config user.name "github-actions"
+            git config user.email "actions@github.com"
+            git add -A
+            git commit -m "Unpack project sources"
+            git push
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew
+      - run: ./gradlew assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SchoolMate-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
