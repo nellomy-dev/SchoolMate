@@ -28,7 +28,9 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
@@ -52,11 +54,13 @@ import com.schoolmate.app.ui.components.CenteredLoader
 import com.schoolmate.app.ui.components.EmptyState
 import com.schoolmate.app.ui.components.SchoolCard
 import com.schoolmate.app.ui.components.SectionTitle
+import com.schoolmate.app.ui.components.SnackbarCollector
 import java.time.LocalDateTime
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel) {
+fun HomeScreen(viewModel: HomeViewModel, snackbar: SnackbarHostState) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    SnackbarCollector(viewModel.messages, snackbar)
     val s = state
     if (s == null) {
         CenteredLoader()
@@ -70,6 +74,10 @@ fun HomeScreen(viewModel: HomeViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item { Header(s.now) }
+        if (s.vacation) {
+            item { VacationCard(onEnd = { viewModel.endVacation() }) }
+            return@LazyColumn
+        }
         item { TimerCard(s.timer) }
         item { NextLessonCard(s.timer) }
         item { SectionTitle("Уроки на сегодня") }
@@ -91,6 +99,26 @@ fun HomeScreen(viewModel: HomeViewModel) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun VacationCard(onEnd: () -> Unit) {
+    SchoolCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+        Text(
+            "Каникулы",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Таймер и уведомления отключены. Расписание и задания остаются доступны на других вкладках.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onEnd) { Text("Выключить каникулы") }
     }
 }
 

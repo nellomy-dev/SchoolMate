@@ -23,6 +23,12 @@ interface LessonDao {
 
     @Delete
     suspend fun delete(lesson: Lesson)
+
+    @Query("DELETE FROM lessons")
+    suspend fun deleteAll()
+
+    @Insert
+    suspend fun insertAll(lessons: List<Lesson>)
 }
 
 @Dao
@@ -41,4 +47,10 @@ interface HomeworkDao {
 
     @Delete
     suspend fun delete(homework: Homework)
+
+    @Query("DELETE FROM homework")
+    suspend fun deleteAll()
+
+    @Insert
+    suspend fun insertAll(items: List<Homework>)
 }

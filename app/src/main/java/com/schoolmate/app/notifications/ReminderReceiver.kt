@@ -54,3 +54,18 @@ class BootReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/** Срабатывает на границах уроков, чтобы обновить виджеты. */
+class RefreshReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext as SchoolMateApp
+        val pending = goAsync()
+        app.container.appScope.launch(Dispatchers.IO) {
+            try {
+                app.container.scheduler.rescheduleAll()
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

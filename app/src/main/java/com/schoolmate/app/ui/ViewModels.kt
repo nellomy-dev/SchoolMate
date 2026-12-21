@@ -1,5 +1,6 @@
 package com.schoolmate.app.ui
 
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -10,6 +11,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.schoolmate.app.AppContainer
 import com.schoolmate.app.SchoolMateApp
 import com.schoolmate.app.data.AppSettings
+import com.schoolmate.app.data.BackupFormatException
+import com.schoolmate.app.data.SettingsRepository
+import com.schoolmate.app.notifications.ReminderScheduler
 import com.schoolmate.app.data.Homework
 import com.schoolmate.app.data.HomeworkRepository
 import com.schoolmate.app.data.Lesson
@@ -64,10 +68,15 @@ open class BaseViewModel : ViewModel() {
 class HomeUiState(
     val now: LocalDateTime,
     val todayLessons: List<Lesson>,
-    val timer: TimerState
+    val timer: TimerState,
+    val vacation: Boolean
 )
 
-class HomeViewModel(repo: LessonRepository) : ViewModel() {
+class HomeViewModel(
+    repo: LessonRepository,
+    private val settingsRepository: SettingsRepository,
+    private val scheduler: ReminderScheduler
+) : BaseViewModel() {
     private val ticker = flow {
         while (true) {
             emit(LocalDateTime.now())
@@ -76,15 +85,21 @@ class HomeViewModel(repo: LessonRepository) : ViewModel() {
     }
 
     /** Обновляется каждую секунду, пока экран виден; после возврата из фона пересчитывается по часам. */
-    val state: StateFlow<HomeUiState?> = combine(repo.lessons, ticker) { lessons, now ->
+    val state: StateFlow<HomeUiState?> = combine(repo.lessons, settingsRepository.settings, ticker) { lessons, settings, now ->
         HomeUiState(
             now = now,
             todayLessons = lessons.filter { it.dayOfWeek == now.dayOfWeek.value }.sortedBy { it.startMinute },
-            timer = TimerLogic.compute(lessons, now)
+            timer = TimerLogic.compute(lessons, now),
+            vacation = settings.vacationMode
         )
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun endVacation() = launchSafe(error = "Не удалось выключить каникулы") {
+        settingsRepository.setVacation(false)
+        scheduler.rescheduleAll()
+    }
 }
 
 // ---------- Расписание ----------
@@ -175,6 +190,27 @@ class SettingsViewModel(private val container: AppContainer) : BaseViewModel() {
     fun setLessonLead(minutes: Int) = update { repo.setLessonLeadMinutes(minutes) }
     fun setHomeworkReminders(enabled: Boolean) = update { repo.setHomeworkReminders(enabled) }
     fun setHomeworkTime(hour: Int, minute: Int) = update { repo.setHomeworkTime(hour, minute) }
+    fun setVacation(enabled: Boolean) = update { repo.setVacation(enabled) }
+
+    fun exportBackup(uri: Uri) = launchSafe(
+        success = "Данные сохранены в файл", error = "Не удалось сохранить файл"
+    ) { container.backupRepository.export(uri) }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                container.backupRepository.import(uri)
+                post("Данные загружены из файла")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BackupFormatException) {
+                post(e.message ?: "Неверный файл резервной копии")
+            } catch (e: Exception) {
+                Log.e("SchoolMate", "Ошибка импорта", e)
+                post("Не удалось прочитать файл")
+            }
+        }
+    }
 
     fun sendTestNotification() {
         val shown = NotificationHelper.show(
@@ -192,7 +228,7 @@ private fun CreationExtras.container(): AppContainer =
 
 object AppViewModelProvider {
     val Factory = viewModelFactory {
-        initializer { HomeViewModel(container().lessonRepository) }
+        initializer { HomeViewModel(container().lessonRepository, container().settingsRepository, container().scheduler) }
         initializer { ScheduleViewModel(container().lessonRepository) }
         initializer { HomeworkViewModel(container().homeworkRepository, container().lessonRepository) }
         initializer { SettingsViewModel(container()) }

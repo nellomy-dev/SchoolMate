@@ -11,6 +11,7 @@ import com.schoolmate.app.data.LessonDao
 import com.schoolmate.app.data.SettingsRepository
 import com.schoolmate.app.domain.ReminderLogic
 import com.schoolmate.app.domain.RuText
+import com.schoolmate.app.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -27,7 +28,8 @@ class ReminderScheduler(
     private val context: Context,
     private val lessonDao: LessonDao,
     private val homeworkDao: HomeworkDao,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    private val widgets: WidgetUpdater
 ) {
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
@@ -40,10 +42,12 @@ class ReminderScheduler(
         } catch (e: Exception) {
             Log.e(TAG, "Не удалось перепланировать напоминания", e)
         }
+        // Виджеты обновляются после любого изменения данных или настроек.
+        widgets.updateAll()
     }
 
     private suspend fun scheduleLesson(s: AppSettings, now: LocalDateTime) {
-        if (!s.lessonRemindersEnabled) return cancel(REQ_LESSON)
+        if (s.vacationMode || !s.lessonRemindersEnabled) return cancel(REQ_LESSON)
         val next = ReminderLogic.nextLessonReminder(lessonDao.getAll(), s.lessonLeadMinutes, now)
             ?: return cancel(REQ_LESSON)
         val (at, lesson) = next
@@ -57,7 +61,7 @@ class ReminderScheduler(
     }
 
     private suspend fun scheduleHomework(s: AppSettings, now: LocalDateTime) {
-        if (!s.homeworkRemindersEnabled) return cancel(REQ_HOMEWORK)
+        if (s.vacationMode || !s.homeworkRemindersEnabled) return cancel(REQ_HOMEWORK)
         val next = ReminderLogic.nextHomeworkReminder(homeworkDao.getPending(), s.homeworkHour, s.homeworkMinute, now)
             ?: return cancel(REQ_HOMEWORK)
         val (at, hw) = next

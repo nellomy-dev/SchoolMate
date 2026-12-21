@@ -3,6 +3,7 @@ package com.schoolmate.app.ui.settings
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,7 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -52,6 +56,7 @@ import com.schoolmate.app.ui.components.ScreenTitle
 import com.schoolmate.app.ui.components.SnackbarCollector
 import com.schoolmate.app.ui.components.showTimePicker
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, snackbar: SnackbarHostState) {
@@ -72,6 +77,14 @@ fun SettingsScreen(viewModel: SettingsViewModel, snackbar: SnackbarHostState) {
         }
     }
 
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.exportBackup(uri)
+    }
+    var pendingImport by remember { mutableStateOf<Uri?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pendingImport = uri
+    }
+
     fun requestPermission() {
         if (Build.VERSION.SDK_INT >= 33) {
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -86,9 +99,25 @@ fun SettingsScreen(viewModel: SettingsViewModel, snackbar: SnackbarHostState) {
         return
     }
 
+    pendingImport?.let { uri ->
+        ImportConfirmDialog(
+            onConfirm = { viewModel.importBackup(uri); pendingImport = null },
+            onDismiss = { pendingImport = null }
+        )
+    }
+
     Column(Modifier.verticalScroll(rememberScrollState())) {
         ScreenTitle("Настройки", "Уведомления и напоминания")
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+
+            SchoolCard {
+                SwitchRow(
+                    title = "Каникулы",
+                    subtitle = "Отключает напоминания и таймер, виджеты показывают «Каникулы»",
+                    checked = s.vacationMode,
+                    onChange = { viewModel.setVacation(it) }
+                )
+            }
 
             if (!notificationsOn) {
                 SchoolCard(containerColor = MaterialTheme.colorScheme.errorContainerSafe()) {
@@ -160,6 +189,34 @@ fun SettingsScreen(viewModel: SettingsViewModel, snackbar: SnackbarHostState) {
                 )
             }
 
+            SchoolCard {
+                Text("Резервная копия", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Расписание, задания и настройки сохраняются в один файл. Его можно загрузить на другом телефоне.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("schoolmate-backup-${LocalDate.now()}.json") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.FileUpload, null)
+                        Spacer(Modifier.padding(horizontal = 3.dp))
+                        Text("Экспорт")
+                    }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("*/*")) },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.FileDownload, null)
+                        Spacer(Modifier.padding(horizontal = 3.dp))
+                        Text("Импорт")
+                    }
+                }
+            }
+
             OutlinedButton(onClick = { viewModel.sendTestNotification() }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Rounded.NotificationsActive, null)
                 Spacer(Modifier.padding(horizontal = 4.dp))
@@ -167,7 +224,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, snackbar: SnackbarHostState) {
             }
 
             Text(
-                "SchoolMate 1.0.0\nВсе данные хранятся только на этом устройстве.\n" +
+                "SchoolMate 1.1.0\nВсе данные хранятся только на этом устройстве.\n" +
                     "Напоминания приходят приблизительно в указанное время: в режиме экономии заряда Android может сдвигать их на несколько минут.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -175,6 +232,17 @@ fun SettingsScreen(viewModel: SettingsViewModel, snackbar: SnackbarHostState) {
             )
         }
     }
+}
+
+@Composable
+private fun ImportConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Загрузить данные из файла?") },
+        text = { Text("Текущие уроки и задания будут заменены данными из файла. Это действие нельзя отменить.") },
+        confirmButton = { Button(onClick = onConfirm) { Text("Заменить") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
 }
 
 @Composable

@@ -18,7 +18,9 @@ data class AppSettings(
     val lessonLeadMinutes: Int = 10,
     val homeworkRemindersEnabled: Boolean = true,
     val homeworkHour: Int = 18,
-    val homeworkMinute: Int = 0
+    val homeworkMinute: Int = 0,
+    /** Режим каникул: нет уведомлений, таймера и расписания в виджетах. */
+    val vacationMode: Boolean = false
 )
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -31,6 +33,7 @@ class SettingsRepository(private val context: Context) {
         val hwEnabled = booleanPreferencesKey("homework_reminders_enabled")
         val hwHour = intPreferencesKey("homework_hour")
         val hwMinute = intPreferencesKey("homework_minute")
+        val vacation = booleanPreferencesKey("vacation_mode")
     }
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data
@@ -42,7 +45,8 @@ class SettingsRepository(private val context: Context) {
                 lessonLeadMinutes = p[Keys.lessonLead] ?: d.lessonLeadMinutes,
                 homeworkRemindersEnabled = p[Keys.hwEnabled] ?: d.homeworkRemindersEnabled,
                 homeworkHour = p[Keys.hwHour] ?: d.homeworkHour,
-                homeworkMinute = p[Keys.hwMinute] ?: d.homeworkMinute
+                homeworkMinute = p[Keys.hwMinute] ?: d.homeworkMinute,
+                vacationMode = p[Keys.vacation] ?: d.vacationMode
             )
         }
 
@@ -62,6 +66,22 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit {
             it[Keys.hwHour] = hour
             it[Keys.hwMinute] = minute
+        }
+    }
+
+    suspend fun setVacation(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.vacation] = enabled }
+    }
+
+    /** Полная замена настроек (импорт резервной копии). */
+    suspend fun restore(s: AppSettings) {
+        context.settingsDataStore.edit {
+            it[Keys.lessonEnabled] = s.lessonRemindersEnabled
+            it[Keys.lessonLead] = s.lessonLeadMinutes
+            it[Keys.hwEnabled] = s.homeworkRemindersEnabled
+            it[Keys.hwHour] = s.homeworkHour
+            it[Keys.hwMinute] = s.homeworkMinute
+            it[Keys.vacation] = s.vacationMode
         }
     }
 }

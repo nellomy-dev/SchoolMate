@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">SchoolMate</string>
+    <string name="widget_next_label">Следующий урок</string>
+    <string name="widget_next_description">Следующий урок, кабинет и время до звонка</string>
+    <string name="widget_today_label">Уроки сегодня</string>
+    <string name="widget_today_description">Список уроков на сегодня</string>
 </resources>
